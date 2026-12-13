@@ -310,12 +310,12 @@
           .order("card_code", { ascending: true });
 
         if (error) {
-          tbody.innerHTML = <tr><td colspan="6" class="p-4 text-rose-400">${escapeHtml(error.message)}</td></tr>;
+          tbody.innerHTML = '<tr><td colspan="6" class="p-4 text-rose-400">${escapeHtml(error.message)}</td></tr>';
           return;
         }
 
         if (!data || data.length === 0) {
-          tbody.innerHTML = <tr><td colspan="6" class="p-4 text-slate-400">No cards added yet. Use the form above to add 001.</td></tr>;
+          tbody.innerHTML = '<tr><td colspan="6" class="p-4 text-slate-400">No cards added yet. Use the form above to add 001.</td></tr>';
           return;
         }
 
