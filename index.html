@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Smart Review &amp; Tap Router</title>
+  <title>Smart Review & Tap Router</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
@@ -13,9 +13,8 @@
   </div>
 
   <script>
-    // 1. REPLACE THESE TWO VALUES FROM SUPABASE -> PROJECT SETTINGS -> API
-    const SUPABASE_URL = "https://dsjwzvaokqiupwylpsmm.supabase.co";
-    const SUPABASE_ANON_KEY = "sb_publishable_QkCWWMPxPsgUFMrKRKGQZA_Hxb8zi4z";
+    const SUPABASE_URL = "https://dsjwzvaqkq1upwytpsmm.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_qKCMMPxPagUFMrKRKGQzA_hxb8zI4z";
 
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
     const appEl = document.getElementById("app");
@@ -26,48 +25,47 @@
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
     }
 
-    function getRouteInfo() {
+    function normalizeUrl(url) {
+      if (!url) return "";
+      const trimmed = String(url).trim();
+      if (!trimmed) return "";
+      if (/^https?:\/\//i.test(trimmed)) return trimmed;
+      return "https://" + trimmed;
+    }
+
+    async function route() {
       const path = window.location.pathname.replace(/\/+$/, "") || "/";
-      const hash = window.location.hash || "";
 
-      if (path === "/admin" || hash.startsWith("#/admin")) {
-        return { type: "admin" };
+      if (path === "/admin") {
+        await renderAdmin();
+        return;
       }
 
-      const pathMatch = path.match(/^\/r\/([^/]+)$/i);
-      if (pathMatch) {
-        return { type: "redirect", code: decodeURIComponent(pathMatch[1]).trim() };
+      const match = path.match(/^\/r\/([A-Za-z0-9_-]+)$/);
+      if (match) {
+        await handleRedirect(match[1]);
+        return;
       }
 
-      const hashMatch = hash.match(/^#\/r\/([^/]+)$/i);
-      if (hashMatch) {
-        return { type: "redirect", code: decodeURIComponent(hashMatch[1]).trim() };
-      }
-
-      const params = new URLSearchParams(window.location.search);
-      const qCode = params.get("c") || params.get("card");
-      if (qCode) {
-        return { type: "redirect", code: qCode.trim() };
-      }
-
-      return { type: "home" };
+      renderHome();
     }
 
     function renderHome() {
       appEl.innerHTML = `
-        <div class="max-w-md w-full bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center space-y-4 shadow-xl">
-          <div class="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-blue-500/15 text-blue-400 text-xl font-bold">
+        <div class="max-w-md w-full bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center shadow-xl space-y-4">
+          <div class="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-blue-500/15 text-blue-400 font-bold text-lg">
             NFC
           </div>
-          <h1 class="text-xl font-semibold text-white">Smart Review Card Router</h1>
+          <h1 class="text-xl font-bold text-white">Smart Review Card Router</h1>
           <p class="text-sm text-slate-400">
-            Scan a card QR code or tap an NFC tag to open the connected business page.
+            Tap an NFC card or scan its QR code on <code class="text-slate-200">/r/&lt;code&gt;</code> to open the assigned review page or social hub.
           </p>
           <div class="pt-2">
-            <a href="/admin" class="inline-block w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium transition">
+            <a href="/admin" class="inline-block w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-medium text-sm transition">
               Open Admin Dashboard
             </a>
           </div>
@@ -75,101 +73,93 @@
       `;
     }
 
-    function renderActivationScreen(code, message) {
+    async function handleRedirect(cardCode) {
       appEl.innerHTML = `
-        <div class="max-w-md w-full bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center space-y-4 shadow-xl">
-          <div class="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-amber-500/15 text-amber-400 text-xl font-bold">
-            !
-          </div>
-          <h1 class="text-xl font-semibold text-white">Card Ready for Activation</h1>
-          <p class="text-sm text-slate-400">
-            Card Code: <span class="font-mono text-slate-200">${escapeHtml(code)}</span>
-          </p>
-          <p class="text-xs text-slate-400 leading-relaxed">
-            ${escapeHtml(message || "This card has not been linked to a business review page yet.")}
-          </p>
-          <div class="pt-2">
-            <a href="/admin" class="text-xs text-blue-400 hover:underline">Admin Login</a>
-          </div>
-        </div>
-      `;
-    }
-
-    function renderMiniHub(card) {
-      const shopName = escapeHtml(card.shop_name || "Our Business");
-      const reviewBtn = card.google_review_url
-        ? `<a href="${escapeHtml(card.google_review_url)}" target="_blank" rel="noopener noreferrer"
-              class="block w-full py-3.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-center transition">
-              Leave a Google Review
-            </a>`
-        : "";
-      const instaBtn = card.instagram_url
-        ? `<a href="${escapeHtml(card.instagram_url)}" target="_blank" rel="noopener noreferrer"
-              class="block w-full py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium text-center border border-slate-700 transition">
-              Follow on Instagram
-            </a>`
-        : "";
-      const waBtn = card.whatsapp_url
-        ? `<a href="${escapeHtml(card.whatsapp_url)}" target="_blank" rel="noopener noreferrer"
-              class="block w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-center transition">
-              Chat on WhatsApp
-            </a>`
-        : "";
-
-      appEl.innerHTML = `
-        <div class="max-w-md w-full bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5 shadow-xl">
-          <div class="text-center space-y-1">
-            <p class="text-xs uppercase tracking-wider text-blue-400 font-semibold">We Value Your Feedback</p>
-            <h1 class="text-2xl font-bold text-white">${shopName}</h1>
-            <p class="text-sm text-slate-400">Tap below to share your experience or connect with us.</p>
-          </div>
-          <div class="space-y-3">
-            ${reviewBtn}
-            ${waBtn}
-            ${instaBtn}
-          </div>
-        </div>
-      `;
-    }
-
-    async function handleRedirect(code) {
-      appEl.innerHTML = `
-        <div class="max-w-sm w-full bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center space-y-2">
-          <div class="text-base font-medium text-white">Opening Review Link...</div>
-          <div class="text-xs text-slate-400 font-mono">Card ${escapeHtml(code)}</div>
+        <div class="max-w-md w-full bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center space-y-2">
+          <div class="text-white font-semibold">Routing Card ${escapeHtml(cardCode)}...</div>
+          <div class="text-xs text-slate-400">Please wait a moment</div>
         </div>
       `;
 
-      const { data: card, error } = await sb
+      const { data, error } = await sb
         .from("cards")
         .select("*")
-        .eq("card_code", code)
+        .eq("card_code", cardCode)
         .maybeSingle();
 
-      if (error) {
-        renderActivationScreen(code, "Could not fetch card details right now. Please try again.");
+      if (error || !data) {
+        appEl.innerHTML = `
+          <div class="max-w-md w-full bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center space-y-3">
+            <h1 class="text-lg font-bold text-rose-400">Card Not Found</h1>
+            <p class="text-sm text-slate-400">No card is registered with code <strong class="text-white">${escapeHtml(cardCode)}</strong>.</p>
+          </div>
+        `;
         return;
       }
 
-      if (!card || !card.is_active) {
-        renderActivationScreen(code, "This card is currently unassigned or inactive.");
+      if (!data.is_active) {
+        appEl.innerHTML = `
+          <div class="max-w-md w-full bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center space-y-3">
+            <h1 class="text-lg font-bold text-amber-400">Card Inactive</h1>
+            <p class="text-sm text-slate-400">
+              ${escapeHtml(data.shop_name || "This card")} (${escapeHtml(data.card_code)}) is currently inactive.
+            </p>
+          </div>
+        `;
         return;
       }
 
-      // Increment tap counter in background
-      const nextCount = (card.tap_count || 0) + 1;
-      await sb.from("cards").update({ tap_count: nextCount }).eq("id", card.id);
+      const nextTaps = (data.tap_count || 0) + 1;
+      await sb
+        .from("cards")
+        .update({ tap_count: nextTaps })
+        .eq("id", data.id);
 
-      if (card.mode === "mini_hub") {
-        renderMiniHub(card);
+      const reviewUrl = normalizeUrl(data.google_review_url);
+      const igUrl = normalizeUrl(data.instagram_url);
+      const waUrl = normalizeUrl(data.whatsapp_url);
+
+      if (data.mode === "direct_review" && reviewUrl) {
+        window.location.replace(reviewUrl);
         return;
       }
 
-      if (card.google_review_url) {
-        window.location.replace(card.google_review_url);
-      } else {
-        renderActivationScreen(code, "No Google Review link has been added for this card yet.");
-      }
+      appEl.innerHTML = `
+        <div class="max-w-md w-full bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl space-y-5">
+          <div class="text-center space-y-1">
+            <div class="text-xs uppercase tracking-wider text-blue-400 font-semibold">
+              Card ${escapeHtml(data.card_code)}
+            </div>
+            <h1 class="text-2xl font-bold text-white">
+              ${escapeHtml(data.shop_name || "Welcome")}
+            </h1>
+            <p class="text-sm text-slate-400">Choose an option below</p>
+          </div>
+
+          <div class="space-y-3">
+            ${reviewUrl ? `
+              <a href="${escapeHtml(reviewUrl)}" class="block w-full py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-center text-sm transition">
+                Leave a Google Review
+              </a>
+            ` : ""}
+            ${igUrl ? `
+              <a href="${escapeHtml(igUrl)}" target="_blank" rel="noopener noreferrer" class="block w-full py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-medium text-center text-sm transition">
+                Follow on Instagram
+              </a>
+            ` : ""}
+            ${waUrl ? `
+              <a href="${escapeHtml(waUrl)}" target="_blank" rel="noopener noreferrer" class="block w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-center text-sm transition">
+                Chat on WhatsApp
+              </a>
+            ` : ""}
+            ${!reviewUrl && !igUrl && !waUrl ? `
+              <div class="text-center text-sm text-slate-400 py-4">
+                No destination links configured for this card yet.
+              </div>
+            ` : ""}
+          </div>
+        </div>
+      `;
     }
 
     async function renderAdmin() {
@@ -177,23 +167,22 @@
 
       if (!session) {
         appEl.innerHTML = `
-          <div class="max-w-sm w-full bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4 shadow-xl">
-            <h1 class="text-xl font-bold text-white">Admin Sign In</h1>
-            <p class="text-xs text-slate-400">Sign in with your Supabase Auth admin account.</p>
+          <div class="max-w-sm w-full bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl space-y-4">
+            <div>
+              <h1 class="text-xl font-bold text-white">Admin Sign In</h1>
+              <p class="text-xs text-slate-400 mt-1">Sign in with your Supabase admin credentials</p>
+            </div>
             <form id="login-form" class="space-y-3">
               <div>
                 <label class="block text-xs text-slate-300 mb-1">Email</label>
-                <input id="login-email" type="email" required
-                  class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm text-white focus:outline-none focus:border-blue-500" />
+                <input id="login-email" type="email" required class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-blue-500" />
               </div>
               <div>
                 <label class="block text-xs text-slate-300 mb-1">Password</label>
-                <input id="login-password" type="password" required
-                  class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm text-white focus:outline-none focus:border-blue-500" />
+                <input id="login-password" type="password" required class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-blue-500" />
               </div>
-              <div id="login-error" class="text-xs text-rose-400"></div>
-              <button type="submit"
-                class="w-full py-2.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium transition">
+              <div id="login-error" class="text-xs text-rose-400 hidden"></div>
+              <button type="submit" class="w-full py-2.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold text-sm transition">
                 Sign In
               </button>
             </form>
@@ -205,86 +194,80 @@
           const email = document.getElementById("login-email").value.trim();
           const password = document.getElementById("login-password").value;
           const errEl = document.getElementById("login-error");
-          errEl.textContent = "";
+          errEl.classList.add("hidden");
 
           const { error } = await sb.auth.signInWithPassword({ email, password });
           if (error) {
             errEl.textContent = error.message;
-          } else {
-            renderAdmin();
+            errEl.classList.remove("hidden");
+            return;
           }
+          await renderAdmin();
         });
         return;
       }
 
-      appEl.className = "min-h-screen bg-slate-950 text-slate-100 p-4 md:p-8";
       appEl.innerHTML = `
-        <div class="max-w-5xl mx-auto space-y-6">
-          <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-4">
+        <div class="max-w-5xl w-full space-y-6 py-4">
+          <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-900 border border-slate-800 rounded-2xl p-4">
             <div>
-              <h1 class="text-2xl font-bold text-white">Card &amp; Review Link Manager</h1>
-              <p class="text-xs text-slate-400">Logged in as ${escapeHtml(session.user.email)}</p>
+              <h1 class="text-xl font-bold text-white">Card & Review Link Manager</h1>
+              <p class="text-xs text-slate-400">${escapeHtml(session.user.email)}</p>
             </div>
-            <button id="logout-btn" class="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium border border-slate-700">
+            <button id="logout-btn" class="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 transition">
               Sign Out
             </button>
           </div>
 
-          <form id="card-form" class="bg-slate-900 border border-slate-800 rounded-2xl p-5 grid grid-cols-1 md:grid-cols-3 gap-4">
+          <form id="card-form" class="bg-slate-900 border border-slate-800 rounded-2xl p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
             <input type="hidden" id="edit-id" />
             <div>
-              <label class="block text-xs text-slate-300 mb-1">Card Code (e.g. 001)</label>
-              <input id="card-code" type="text" required placeholder="001"
-                class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm text-white" />
+              <label class="block text-xs text-slate-300 mb-1">Card Code *</label>
+              <input id="card-code" type="text" required placeholder="001" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white" />
             </div>
             <div>
-              <label class="block text-xs text-slate-300 mb-1">Shop Name</label>
-              <input id="shop-name" type="text" placeholder="Sharma Bakery"
-                class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm text-white" />
+              <label class="block text-xs text-slate-300 mb-1">Shop / Client Name</label>
+              <input id="shop-name" type="text" placeholder="Cafe Aroma" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-300 mb-1">Google Review URL</label>
+              <input id="review-url" type="text" placeholder="https://g.page/r/..." class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white" />
             </div>
             <div>
               <label class="block text-xs text-slate-300 mb-1">Mode</label>
-              <select id="card-mode" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm text-white">
-                <option value="direct_review">Direct Google Review Redirect</option>
-                <option value="mini_hub">Mini Hub (Google + Socials)</option>
+              <select id="card-mode" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white">
+                <option value="direct_review">Direct Review Redirect</option>
+                <option value="mini_hub">Mini Hub (Review + IG + WA)</option>
               </select>
             </div>
-            <div class="md:col-span-2">
-              <label class="block text-xs text-slate-300 mb-1">Direct Google Review URL</label>
-              <input id="review-url" type="url" placeholder="https://search.google.com/local/writereview?placeid=..."
-                class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm text-white" />
+            <div>
+              <label class="block text-xs text-slate-300 mb-1">Instagram URL</label>
+              <input id="ig-url" type="text" placeholder="https://instagram.com/..." class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white" />
             </div>
-            <div class="flex items-end">
-              <label class="inline-flex items-center gap-2 text-sm text-slate-200 py-2">
-                <input id="is-active" type="checkbox" class="rounded bg-slate-800 border-slate-600" />
-                Active &amp; Assigned
+            <div>
+              <label class="block text-xs text-slate-300 mb-1">WhatsApp URL</label>
+              <input id="wa-url" type="text" placeholder="https://wa.me/91..." class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white" />
+            </div>
+            <div class="md:col-span-2 flex flex-wrap items-center justify-between gap-4 pt-2">
+              <label class="inline-flex items-center gap-2 text-sm text-slate-200 cursor-pointer">
+                <input id="is-active" type="checkbox" class="rounded bg-slate-950 border-slate-700 text-blue-600" />
+                Active & Assigned
               </label>
+              <div class="flex items-center gap-2">
+                <button type="button" id="reset-btn" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200">
+                  Clear
+                </button>
+                <button type="submit" class="px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white">
+                  Save Card
+                </button>
+              </div>
             </div>
-            <div>
-              <label class="block text-xs text-slate-300 mb-1">WhatsApp URL (optional)</label>
-              <input id="wa-url" type="url" placeholder="https://wa.me/919876543210"
-                class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm text-white" />
-            </div>
-            <div>
-              <label class="block text-xs text-slate-300 mb-1">Instagram URL (optional)</label>
-              <input id="ig-url" type="url" placeholder="https://instagram.com/shopname"
-                class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm text-white" />
-            </div>
-            <div class="flex items-end gap-2">
-              <button type="submit" class="flex-1 py-2 px-4 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium">
-                Save Card
-              </button>
-              <button type="button" id="reset-btn" class="py-2 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs border border-slate-700">
-                Clear
-              </button>
-            </div>
-            <div id="form-msg" class="md:col-span-3 text-xs text-emerald-400"></div>
           </form>
 
           <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-x-auto">
-            <table class="w-full text-left text-sm">
-              <thead class="bg-slate-800/70 text-xs uppercase text-slate-400">
-                <tr>
+            <table class="w-full text-left border-collapse text-sm">
+              <thead>
+                <tr class="border-b border-slate-800 text-xs uppercase text-slate-400">
                   <th class="p-3">Code</th>
                   <th class="p-3">Shop</th>
                   <th class="p-3">Mode</th>
@@ -293,7 +276,9 @@
                   <th class="p-3">Actions</th>
                 </tr>
               </thead>
-              <tbody id="cards-tbody" class="divide-y divide-slate-800"></tbody>
+              <tbody id="cards-tbody" class="divide-y divide-slate-800">
+                <tr><td colspan="6" class="p-4 text-slate-400">Loading cards...</td></tr>
+              </tbody>
             </table>
           </div>
         </div>
@@ -301,17 +286,17 @@
 
       document.getElementById("logout-btn").addEventListener("click", async () => {
         await sb.auth.signOut();
-        renderAdmin();
+        await renderAdmin();
       });
 
       const resetForm = () => {
         document.getElementById("edit-id").value = "";
         document.getElementById("card-code").value = "";
         document.getElementById("shop-name").value = "";
-        document.getElementById("card-mode").value = "direct_review";
         document.getElementById("review-url").value = "";
-        document.getElementById("wa-url").value = "";
+        document.getElementById("card-mode").value = "direct_review";
         document.getElementById("ig-url").value = "";
+        document.getElementById("wa-url").value = "";
         document.getElementById("is-active").checked = false;
       };
 
@@ -319,11 +304,16 @@
 
       const loadCards = async () => {
         const tbody = document.getElementById("cards-tbody");
-        const { data, error } = await sb.from("cards").select("*").order("card_code", { ascending: true });
+        const { data, error } = await sb
+          .from("cards")
+          .select("*")
+          .order("card_code", { ascending: true });
+
         if (error) {
           tbody.innerHTML = <tr><td colspan="6" class="p-4 text-rose-400">${escapeHtml(error.message)}</td></tr>;
           return;
         }
+
         if (!data || data.length === 0) {
           tbody.innerHTML = <tr><td colspan="6" class="p-4 text-slate-400">No cards added yet. Use the form above to add 001.</td></tr>;
           return;
@@ -332,7 +322,7 @@
         tbody.innerHTML = data.map((c) => `
           <tr>
             <td class="p-3 font-mono font-semibold text-blue-400">${escapeHtml(c.card_code)}</td>
-            <td class="p-3">${escapeHtml(c.shop_name || "—")}</td>
+            <td class="p-3">${escapeHtml(c.shop_name || "-")}</td>
             <td class="p-3 text-xs text-slate-300">${escapeHtml(c.mode)}</td>
             <td class="p-3">
               <span class="px-2 py-0.5 rounded text-xs ${c.is_active ? "bg-emerald-500/20 text-emerald-300" : "bg-slate-700 text-slate-300"}">
@@ -340,71 +330,68 @@
               </span>
             </td>
             <td class="p-3 font-mono">${c.tap_count || 0}</td>
-            <td class="p-3 space-x-2">
-              <button data-edit="${c.id}" class="text-xs text-blue-400 hover:underline">Edit</button>
-              <a href="/r/${encodeURIComponent(c.card_code)}" target="_blank" class="text-xs text-slate-300 hover:underline">Test</a>
+            <td class="p-3 space-x-2 whitespace-nowrap">
+              <a href="/r/${encodeURIComponent(c.card_code)}" target="_blank" class="text-xs text-blue-400 hover:underline">Test</a>
+              <button type="button" data-edit-id="${escapeHtml(c.id)}" class="edit-btn text-xs text-amber-300 hover:underline">Edit</button>
+              <button type="button" data-del-id="${escapeHtml(c.id)}" class="del-btn text-xs text-rose-400 hover:underline">Delete</button>
             </td>
           </tr>
         `).join("");
 
-        tbody.querySelectorAll("[data-edit]").forEach((btn) => {
+        tbody.querySelectorAll(".edit-btn").forEach((btn) => {
           btn.addEventListener("click", () => {
-            const target = data.find((item) => item.id === btn.dataset.edit);
-            if (!target) return;
-            document.getElementById("edit-id").value = target.id;
-            document.getElementById("card-code").value = target.card_code || "";
-            document.getElementById("shop-name").value = target.shop_name || "";
-            document.getElementById("card-mode").value = target.mode || "direct_review";
-            document.getElementById("review-url").value = target.google_review_url || "";
-            document.getElementById("wa-url").value = target.whatsapp_url || "";
-            document.getElementById("ig-url").value = target.instagram_url || "";
-            document.getElementById("is-active").checked = Boolean(target.is_active);
+            const card = data.find((item) => item.id === btn.dataset.editId);
+            if (!card) return;
+            document.getElementById("edit-id").value = card.id;
+            document.getElementById("card-code").value = card.card_code || "";
+            document.getElementById("shop-name").value = card.shop_name || "";
+            document.getElementById("review-url").value = card.google_review_url || "";
+            document.getElementById("card-mode").value = card.mode || "direct_review";
+            document.getElementById("ig-url").value = card.instagram_url || "";
+            document.getElementById("wa-url").value = card.whatsapp_url || "";
+            document.getElementById("is-active").checked = Boolean(card.is_active);
+          });
+        });
+
+        tbody.querySelectorAll(".del-btn").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            await sb.from("cards").delete().eq("id", btn.dataset.delId);
+            await loadCards();
           });
         });
       };
 
       document.getElementById("card-form").addEventListener("submit", async (e) => {
         e.preventDefault();
-        const msgEl = document.getElementById("form-msg");
-        msgEl.textContent = "";
-
+        const editId = document.getElementById("edit-id").value.trim();
         const payload = {
           card_code: document.getElementById("card-code").value.trim(),
           shop_name: document.getElementById("shop-name").value.trim() || null,
-          mode: document.getElementById("card-mode").value,
           google_review_url: document.getElementById("review-url").value.trim() || null,
-          whatsapp_url: document.getElementById("wa-url").value.trim() || null,
+          mode: document.getElementById("card-mode").value,
           instagram_url: document.getElementById("ig-url").value.trim() || null,
+          whatsapp_url: document.getElementById("wa-url").value.trim() || null,
           is_active: document.getElementById("is-active").checked
         };
 
-        const editId = document.getElementById("edit-id").value;
-        const res = editId
-          ? await sb.from("cards").update(payload).eq("id", editId)
-          : await sb.from("cards").insert([payload]);
+        const query = editId
+          ? sb.from("cards").update(payload).eq("id", editId)
+          : sb.from("cards").insert([payload]);
 
-        if (res.error) {
-          msgEl.className = "md:col-span-3 text-xs text-rose-400";
-          msgEl.textContent = res.error.message;
-        } else {
-          msgEl.className = "md:col-span-3 text-xs text-emerald-400";
-          msgEl.textContent = "Saved!";
-          resetForm();
-          loadCards();
+        const { error } = await query;
+        if (error) {
+          alert("Error saving card: " + error.message);
+          return;
         }
+
+        resetForm();
+        await loadCards();
       });
 
-      loadCards();
+      await loadCards();
     }
 
-    const route = getRouteInfo();
-    if (route.type === "admin") {
-      renderAdmin();
-    } else if (route.type === "redirect") {
-      handleRedirect(route.code);
-    } else {
-      renderHome();
-    }
+    route();
   </script>
 </body>
 </html>
